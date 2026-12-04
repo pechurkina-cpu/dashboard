@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Факторинг · Финансы и продажи</title>
+<style>
+  :root{color-scheme:light dark;--paper:light-dark(#f3f6fa,#141d2a);--panel:light-dark(#fff,#1d2938);--ink:light-dark(#132842,#ecf4ff);--sub:light-dark(#52647a,#b1c2d8);--line:light-dark(#dce5ef,#354961);--blue:light-dark(#174985,#9fc7ff);--wash:light-dark(#e6effc,#284468);--good:light-dark(#12684a,#83dbba);--bad:light-dark(#a22935,#ffa6ad)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif}
+  main{width:100%;padding:clamp(16px,2vw,32px)}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  h1{font-size:clamp(25px,4vw,40px);margin:2px 0;letter-spacing:-.04em}
+  h2{font-size:18px;margin:26px 0 3px}
+  p{margin:0}
+  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--blue)}
+  .muted,small{color:var(--sub)}
+  .filters,nav{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:20px 0}
+  label{display:grid;gap:4px;color:var(--sub);font-size:13px}
+  button,select,input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+  button[aria-pressed=true]{background:var(--wash);color:var(--blue);font-weight:700}
+  button,summary{cursor:pointer}
+  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+  .summary div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .summary strong{display:block;font-size:clamp(18px,2.4vw,27px);letter-spacing:-.04em;margin-top:4px}
+  .good{color:var(--good)}.bad{color:var(--bad)}
+  .scroll{overflow:auto;background:var(--panel);margin-top:10px;border:1px solid var(--line);border-radius:11px}
+  table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+  th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th[scope=row],th:first-child{text-align:left}
+  thead th{background:var(--paper);color:var(--sub);font-size:12px}
+  thead th[colspan]{text-align:center}
+  .finance-head th{text-align:right}
+  .focus{background:var(--wash);font-weight:700}
+  tbody tr:last-child>*{border-bottom:0}
+  details{margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+  details .scroll{border:0;border-radius:0}
+  summary strong{float:right;margin-left:10px}
+  .note{border-left:3px solid var(--blue);padding:8px 12px;margin:16px 0;color:var(--sub)}
+  .entry{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .warning{margin:10px 0;padding:8px 12px;border-left:3px solid #d88a26;background:light-dark(#fff3da,#392b18);color:var(--ink);white-space:pre-line}
+  .warning[hidden]{display:none}
+  footer{margin-top:24px;color:var(--sub);font-size:13px}
+  @media(max-width:500px){summary strong{float:none;display:block;margin-left:0}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><p class="eyebrow">ФАКТОРИНГ</p><h1>Финансы и продажи</h1><p id="date-label" class="muted"></p><p id="refresh-label" class="muted"></p></div>
+    <p class="muted">Сохранённый срез</p>
+  </header>
+  <p id="notice" class="note" role="status"></p>
+  <nav aria-label="Раздел дашборда">
+    <button type="button" aria-pressed="true" data-panel="finance">Финансовый план</button>
+    <button type="button" aria-pressed="false" data-panel="sales">Продажи</button>
+  </nav>
+  <section id="finance">
+    <div class="filters"><label>Период <select id="finance-period"></select></label></div>
+    <p id="finance-warning" class="warning" role="status" hidden></p>
+    <div class="summary" id="summary"></div>
+    <h2>Выполнение финансового плана</h2>
+    <p class="muted">Суммы в рублях. Плюс в отклонении означает опережение. Линейный прогноз использует долю прошедших календарных дней.</p>
+    <div class="scroll"><table>
+      <thead><tr><th rowspan="2" scope="col">Период</th><th colspan="3" scope="colgroup">План и факт</th><th colspan="2" scope="colgroup">На дату среза</th><th colspan="3" scope="colgroup">На конец периода</th></tr>
+      <tr class="finance-head"><th scope="col">План</th><th scope="col">Факт</th><th scope="col">Выполнение</th><th scope="col">Темп по плану</th><th scope="col">Δ к темпу</th><th scope="col">Прогноз</th><th scope="col">Вып. прогноз</th><th scope="col">Δ к плану</th></tr></thead>
+      <tbody id="finance-rows"></tbody>
+    </table></div>
+    <h2>План и факт по направлениям</h2>
+    <p class="muted" id="directions-note"></p>
+    <div id="directions"></div>
+    <h2>Типы клиентов и статьи выручки</h2>
+    <p id="billing-note" class="muted" role="status"></p>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Статья</th><th scope="col">План</th><th scope="col">Факт</th><th scope="col">Выполнение</th></tr></thead>
+      <tbody id="billing-rows"></tbody>
+    </table></div>
+    <form class="entry" id="verification">
+      <label>Факт верификации за месяц, ₽ <input type="number" step="0.01" id="verification-amount"></label>
+      <button type="submit">Сохранить</button>
+      <span class="muted" id="verification-status" role="status"></span>
+    </form>
+  </section>
+  <section id="sales" hidden>
+    <h2>Подключение и продление</h2>
+    <div class="filters">
+      <label>Период <select id="sales-period"></select></label>
+      <label>Код СЦ <select id="sales-code"><option value="all">Все СЦ</option><option>z08930</option><option>z00535</option><option>0003</option></select></label>
+    </div>
+    <p class="muted" id="sales-note"></p>
+    <p id="sales-warning" class="warning" role="status" hidden></p>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Показатель</th><th scope="col">Подключение</th><th scope="col">Продление</th></tr></thead>
+      <tbody id="sales-rows"></tbody>
+    </table></div>
+  </section>
+  <footer id="sources"></footer>
+</main>
+<script>
+window.dashboardData = {"paymentsFile":"Payments_01.12.2026_31.12.2026 (1).xlsx","salesSource":"маркетинг.афина.xlsx из Google Drive","billing":{"2026-12":{"Дебиторы":0,"Факторы":290113.93,"Поставщики проект":166800,"Финансирование":35578.83,"Дисконт":123295.81999999999,"Агентские":0,"Без категории":0},"2026-11":{"Дебиторы":267510,"Факторы":10745844.790000001,"Поставщики проект":903199.98,"Финансирование":791055.79,"Дисконт":654301.74,"Агентские":373989.76999999996,"Без категории":0}},"updatedAt":"2026-12-03T07:42:26.9696510Z","billingCoverage":{"2026-11":{"start":"2026-11-01","end":"2026-11-30"},"2026-12":{"start":"2026-12-01","end":"2026-12-03"}},"sales":{"2026-11":{"all":{"Продление":{"average":115676.7646,"paid":13071474.4},"Подключение":{"average":43509.7726,"paid":2697605.9}},"z00535":{"Продление":{"average":227306.8603,"paid":9092274.41},"Подключение":{"average":50268.9433,"paid":1055647.81}},"0003":{"Продление":{"average":60000,"paid":60000},"Подключение":{"average":40000,"paid":40000}},"z08930":{"Продление":{"average":54433.3332,"paid":3919199.99},"Подключение":{"average":39072.1485,"paid":1601958.09}}},"2026-Q3":{"z02464":{"Подключение":{"average":32000,"paid":32000}},"0003":{"Продление":{"average":38766.6667,"paid":348900},"Подключение":{"average":75000,"paid":75000}},"all":{"Продление":{"average":147014.295,"paid":35871487.98},"Подключение":{"average":47516.9246,"paid":7412640.24}},"z08930":{"Продление":{"average":50501.8199,"paid":9191331.22},"Подключение":{"average":37111.7574,"paid":3451393.44}},"z00535":{"Продление":{"average":530882.791,"paid":26013256.76},"Подключение":{"average":63691.0774,"paid":3948846.8}},"z00368":{"Продление":{"average":53000,"paid":318000},"Подключение":{"average":-47300,"paid":-94600}}},"2026-Q2":{"0003":{"Продление":{"average":60000,"paid":60000}},"2176":{"Подключение":{"average":33000,"paid":33000}},"all":{"Продление":{"average":124601.2106,"paid":31399505.07},"Подключение":{"average":39933.6297,"paid":7866925.06}},"2522":{"Подключение":{"average":-33300,"paid":-33300}},"z08930":{"Продление":{"average":45435.2479,"paid":3089596.86},"Подключение":{"average":37723.2558,"paid":1622100}},"z00535":{"Продление":{"average":412381.287,"paid":21856208.21},"Подключение":{"average":47522.2711,"paid":2613724.91}},"z00368":{"Продление":{"average":48711.0236,"paid":6186300},"Подключение":{"average":37055.1036,"paid":3631400.15}},"z03487":{"Продление":{"average":51850,"paid":207400}}},"2026-Q1":{"z05899":{"Подключение":{"average":32000,"paid":32000}},"all":{"Продление":{"average":140148.6077,"paid":28310018.76},"Подключение":{"average":42694.4811,"paid":7813090.05}},"2522":{"Продление":{"average":36812.6608,"paid":441751.93},"Подключение":{"average":30447.5381,"paid":639398.3}},"2176":{"Продление":{"average":37500,"paid":75000}},"z00535":{"Продление":{"average":557358.0806,"paid":20064890.9},"Подключение":{"average":49678.3723,"paid":3874913.04}},"z00368":{"Продление":{"average":50512.261,"paid":7728375.93},"Подключение":{"average":38890.2227,"paid":3266778.71}}},"2026-10":{"z00368":{"Продление":{"average":-33333.33,"paid":-33333.33},"Подключение":{"average":-29857.49,"paid":-29857.49}},"z00535":{"Продление":{"average":342054.6511,"paid":12656022.09},"Подключение":{"average":51808.6054,"paid":1243406.53}},"0003":{"Продление":{"average":42580,"paid":212900}},"all":{"Продление":{"average":162907.1744,"paid":15639088.74},"Подключение":{"average":42142.4833,"paid":2528549}},"z08930":{"Продление":{"average":52896.226,"paid":2803499.98},"Подключение":{"average":37571.4274,"paid":1314999.96}}},"2026-12":{"0003":{"Продление":{"average":44300,"paid":44300}},"z00535":{"Продление":{"average":32234.8811,"paid":290113.93},"Подключение":{"average":34188.398,"paid":170941.99}},"all":{"Продление":{"average":36527.5953,"paid":547913.93},"Подключение":{"average":39006.9983,"paid":234041.99}},"z08930":{"Продление":{"average":42700,"paid":213500},"Подключение":{"average":63100,"paid":63100}}}},"planning":{"snapshot":{"2026 год ( с товарной выручкой)":{"fact":161000458,"plan":178149425,"forecast":185016869,"pace":0.917},"2026 год (без товарной выручки)":{"fact":121880505,"plan":154149425,"forecast":145896916,"pace":0.917},"4 квартал с товарной":{"fact":38276058,"plan":55384562.7,"forecast":62292469,"pace":0.674},"4 квартал без":{"fact":31724842,"plan":49384562.7,"forecast":55741253,"pace":0.674},"Октябрь (без товарки)":{"fact":12760840,"plan":12005367.9,"forecast":12197726,"pace":1},"Ноябрь":{"fact":19087245,"plan":14235616,"forecast":16197726,"pace":1},"Декабрь":{"fact":300858,"plan":23143578,"forecast":24016411,"pace":0.06}},"detailPlans":{"2026-12":{"Офлайн":895418,"Онлайн":1391553,"Дебиторы":1194648,"Факторы":8660000,"Поставщики проект":1277250,"Финансирование":882192,"Дисконт":450000,"Агентские":250000}}},"paymentsStart":"2026-12-01","initial":false,"paymentsEnd":"2026-12-03","asOf":"2026-12-03","finance":{"2026-Q1":{"fact":37439658.11,"plan":35349418.6361},"2026-01":{"fact":21137138.91,"plan":14626308.4365,"directions":{"ДПП":{"fact":16947257,"plan":7973230.0005,"types":{"Подключение":{"fact":925282.96,"plan":1230643.0005},"Продление":{"fact":16021974.04,"plan":6742587}}},"ДПРК":{"fact":4189881.91,"plan":6653078.436,"types":{"Продление":{"fact":null,"plan":4761330.198},"Подключение":{"fact":null,"plan":1891748.238}}}}},"2026-02":{"fact":9601401.73,"plan":9608411.0873,"directions":{"ДПП":{"fact":5741760.49,"plan":4147446.9998,"types":{"Подключение":{"fact":1753037.44,"plan":1373886.9999},"Продление":{"fact":3988723.05,"plan":2773559.9999}}},"ДПРК":{"fact":3859641.24,"plan":5460964.0875,"types":{"Подключение":{"fact":null,"plan":1735506.5595},"Продление":{"fact":null,"plan":3725457.528}}}}},"2026-03":{"fact":6701117.47,"plan":11114699.1123,"directions":{"ДПП":{"fact":2567335.75,"plan":7492757.58,"types":{"Подключение":{"fact":1393485.42,"plan":2756139.7962},"Продление":{"fact":1173850.33,"plan":4736617.7838}}},"ДПРК":{"fact":4133781.72,"plan":3621941.5323,"types":{"Подключение":{"fact":null,"plan":1353402.4098},"Продление":{"fact":null,"plan":2268539.1225}}}}},"2026-Q2":{"fact":40818336.6,"plan":42076329.4157},"2026-04":{"fact":21428593.91,"plan":16371650.6866,"directions":{"ДПП":{"fact":16388493.91,"plan":12430713.4006,"types":{"Подключение":{"fact":1428000,"plan":3082636.3436},"Продление":{"fact":14960493.91,"plan":9348077.057}}},"ДПРК":{"fact":5040100,"plan":3940937.286,"types":{"Подключение":{"fact":null,"plan":1216484.401},"Продление":{"fact":null,"plan":2724452.885}}}}},"2026-05":{"fact":10899978.64,"plan":13454216.293,"directions":{"ДПП":{"fact":5592336.63,"plan":8976570.4269,"types":{"Подключение":{"fact":993500,"plan":3397711.328},"Продление":{"fact":4598836.63,"plan":5578859.0989}}},"ДПРК":{"fact":5307642.01,"plan":4477645.8661,"types":{"Подключение":{"fact":217400,"plan":1772609.4517},"Продление":{"fact":57901.86,"plan":2705036.4144}}}}},"2026-06":{"fact":8489764.05,"plan":12250462.4361,"directions":{"ДПП":{"fact":4041009.05,"plan":8418021.2109,"types":{"Подключение":{"fact":579724.91,"plan":3050352.711},"Продление":{"fact":3461284.14,"plan":5367668.4999}}},"ДПРК":{"fact":4448755,"plan":3832441.2252,"types":{"Подключение":{"fact":1404700,"plan":1529500.2786},"Продление":{"fact":3091695,"plan":2302940.9466}}}}},"2026-Q3":{"fact":44941777.65,"plan":45339114.5176},"2026-Q4":{"fact":39374472.27,"plan":55384562.7482},"2026-10":{"fact":19125740.57,"plan":18005367.8816,"directions":{"ДПП":{"fact":14857531.45,"plan":12616557.3424,"types":{"Подключение":{"fact":1338406.53,"plan":4625322.5062},"Продление":{"fact":13519124.92,"plan":7991234.8362}}},"ДПРК":{"fact":4268209.12,"plan":5388810.5392,"types":{"Подключение":{"fact":1314999.96,"plan":1781928.8256},"Продление":{"fact":3016399.98,"plan":3606881.7136}}}}},"2026-11":{"fact":19348382.04,"plan":14235615.984,"directions":{"ДПП":{"fact":13727223.96,"plan":8930303.864,"types":{"Подключение":{"fact":1151280.35,"plan":6984622.232},"Продление":{"fact":9650943.61,"plan":1945681.632}}},"ДПРК":{"fact":5621158.08,"plan":5305312.12,"types":{"Подключение":{"fact":1641958.09,"plan":1787503.294},"Продление":{"fact":3979199.99,"plan":3517808.826}}}}},"2026-12":{"fact":900349.66,"plan":23143578.8826,"directions":{"ДПП":{"fact":579449.66,"plan":15804596.7046,"types":{"Подключение":{"fact":185941.99,"plan":5711235.024},"Продление":{"fact":393507.67,"plan":10093361.6806}}},"ДПРК":{"fact":320900,"plan":7338982.178,"types":{"Подключение":{"fact":63100,"plan":2286970.4946},"Продление":{"fact":257800,"plan":5052011.6834}}}}},"2026":{"fact":162574244.63,"plan":178149425.3176}}};
+</script>
+
+<script>
+(() => {
+  const data = window.dashboardData;
+  const find = id => document.getElementById(id);
+  if (!data) {
+    find('notice').textContent = 'Срез данных отсутствует. Запустите update-dashboard.cmd из папки проекта.';
+    find('finance').hidden = true;
+    document.querySelector('nav').hidden = true;
+    return;
+  }
+
+  const num = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+  const money = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const exists = value => typeof value === 'number' && Number.isFinite(value);
+  const rubles = value => exists(value) ? money.format(value) : '—';
+  const amount = value => exists(value) ? rubles(value) + ' ₽' : '—';
+  const percent = value => exists(value) ? num.format(value * 100) + '%' : '—';
+  const ratio = (value, plan) => exists(value) && exists(plan) && plan !== 0 ? value / plan : null;
+  const diff = (value, base) => exists(value) && exists(base) ? value - base : null;
+  const sign = value => value > 0 ? '+' : '';
+  const color = value => value > 0 ? 'good' : value < 0 ? 'bad' : '';
+  const date = value => value.split('-').reverse().join('.');
+  const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const day = 86400000;
+  const asOf = Date.parse(data.asOf);
+  const selectedMonth = data.asOf.slice(0, 7);
+  const financeKeys = Object.keys(data.finance);
+  const yearMonths = Array.from({ length: 12 }, (_, index) =>
+    data.asOf.slice(0, 4) + '-' + String(index + 1).padStart(2, '0')
+  );
+  const financePeriods = [...new Set([...financeKeys.filter(key => key.includes('-')), ...yearMonths])].sort().reverse();
+  const salesPeriods = [...new Set([...financePeriods, ...Object.keys(data.sales)])].sort().reverse();
+  const financeSelect = find('finance-period');
+  const salesSelect = find('sales-period');
+  const planning = Object.values(data.planning.snapshot);
+  const planYear = Object.keys(data.planning.snapshot)[0].match(/\d{4}/)?.[0];
+  const planQuarter = Object.keys(data.planning.snapshot)[2].match(/[1-4]/)?.[0];
+
+  function periodLabel(key) {
+    if (!key.includes('-')) return key + ' год';
+    if (key.includes('Q')) return key.at(-1) + ' квартал ' + key.slice(0, 4);
+    const label = monthName.format(new Date(key + '-01')).replace(/\sг\.?$/, '');
+    return label[0].toUpperCase() + label.slice(1);
+  }
+
+  function quarter(key) {
+    return key.includes('Q') ? key : key.slice(0, 4) + '-Q' + Math.ceil(Number(key.slice(5)) / 3);
+  }
+
+  function bounds(key) {
+    const year = Number(key.slice(0, 4));
+    const first = key.includes('Q') ? (Number(key.at(-1)) - 1) * 3 : key.length === 4 ? 0 : Number(key.slice(5)) - 1;
+    const length = key.includes('Q') ? 3 : key.length === 4 ? 12 : 1;
+    return [Date.UTC(year, first, 1), Date.UTC(year, first + length, 1)];
+  }
+
+  function stats(key, plan, fact, commodity = null) {
+    const [start, end] = bounds(key);
+    if (asOf < start) fact = null;
+    const pace = Math.min(1, Math.max(0, (asOf + day - start) / (end - start)));
+    const scheduled = commodity && exists(commodity.plan) && exists(commodity.fact);
+    const basePlan = scheduled ? plan - commodity.plan : plan;
+    const baseFact = scheduled ? fact - commodity.fact : fact;
+    const elapsedQuarters = Math.ceil((new Date(asOf).getUTCMonth() + 1) / 3);
+    const commodityShare = pace === 0 ? 0 : key.length === 4 && pace < 1 ? elapsedQuarters / 4 : 1;
+    const target = exists(plan) ? basePlan * pace + (scheduled ? commodity.plan * commodityShare : 0) : null;
+    const forecast = pace > 0 && pace < 1 && exists(fact) ? baseFact / pace + (scheduled ? commodity.fact : 0) : null;
+    return { plan, fact, pace, target, forecast, complete: asOf + day >= end };
+  }
+
+  function commodityFor(key, include, exclude) {
+    const year = key.slice(0, 4);
+    if (year !== planYear || (key.includes('Q') && key.at(-1) !== planQuarter)) return null;
+    return { plan: diff(include.plan, exclude.plan), fact: diff(include.fact, exclude.fact) };
+  }
+
+  function appendRow(table, label, values, emphasis = '') {
+    const row = table.insertRow();
+    row.className = emphasis;
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.textContent = label;
+    row.appendChild(heading);
+    for (const value of values) {
+      const cell = row.insertCell();
+      if (typeof value === 'object') {
+        cell.textContent = value.text;
+        cell.className = value.className || '';
+        cell.colSpan = value.span || 1;
+      } else cell.textContent = value;
+    }
+  }
+
+  function delta(value, format) {
+    return { text: exists(value) ? sign(value) + format(value) : '—', className: color(value) };
+  }
+
+  function appendFinance(label, values, focus = false) {
+    const { plan, fact, pace, target, forecast, complete } = values;
+    appendRow(find('finance-rows'), label, [
+      rubles(plan), rubles(fact), percent(ratio(fact, plan)), percent(pace), delta(diff(fact, target), rubles),
+      ...(complete ? [{ text: 'Период закрыт', span: 3 }] : [rubles(forecast), percent(ratio(forecast, plan)), delta(diff(forecast, plan), rubles)])
+    ], focus ? 'focus' : '');
+  }
+
+  function appendScope(key, include, exclude, focus) {
+    const source = data.finance[key] || {};
+    const commodity = commodityFor(key, include, exclude);
+    const plan = data.initial && commodity ? include.plan : source.plan;
+    const fact = data.initial && commodity ? include.fact : source.fact;
+    const label = periodLabel(key);
+    appendFinance(label + ' · с товарной', stats(key, plan, fact, commodity), focus);
+    const regular = commodity
+      ? stats(key, diff(plan, commodity.plan), diff(fact, commodity.fact))
+      : { plan: null, fact: null, pace: null, target: null, forecast: null };
+    appendFinance(label + ' · без товарной', regular);
+  }
+
+  function showCards(key, record) {
+    const { plan, fact } = record;
+    const change = diff(fact, plan);
+    const cards = [
+      ['План периода', amount(plan)],
+      ['Факт периода', amount(fact)],
+      ['Выполнение плана', percent(ratio(fact, plan))],
+      ['Отклонение от полного плана', delta(change, amount).text, color(change)]
+    ];
+    find('summary').replaceChildren(...cards.map(([label, text, css]) => {
+      const card = document.createElement('div');
+      const name = document.createElement('small');
+      const value = document.createElement('strong');
+      name.textContent = label;
+      value.textContent = text;
+      value.className = css || '';
+      card.append(name, value);
+      return card;
+    }));
+    find('summary').setAttribute('aria-label', periodLabel(key));
+  }
+
+  function monthKeysFor(period) {
+    if (!period.includes('Q')) return [period];
+    return financeKeys.filter(key => /^\d{4}-\d{2}$/.test(key) && quarter(key) === period && key <= selectedMonth);
+  }
+
+  function sumKnown(values, requireAll = false) {
+    const known = values.filter(exists);
+    if (!known.length || (requireAll && known.length !== values.length)) return null;
+    return known.reduce((sum, value) => sum + value, 0);
+  }
+
+  function showDirections(period) {
+    const keys = monthKeysFor(period);
+    const planKeys = period.includes('Q') ? financeKeys.filter(key => /^\d{4}-\d{2}$/.test(key) && quarter(key) === period) : keys;
+    const container = find('directions');
+    container.replaceChildren();
+    find('directions-note').textContent = 'В детализации ДПРК показаны УП и Управление РКК. Сводные итоги взяты из «Афины».';
+    for (const direction of ['ДПРК', 'ДПП']) {
+      const get = (key, type) => {
+        const group = data.finance[key]?.directions?.[direction];
+        return type ? group?.types?.[type] : group;
+      };
+      const pair = type => ({
+        plan: sumKnown(planKeys.map(key => get(key, type)?.plan)),
+        fact: sumKnown(keys.filter(key => key <= selectedMonth).map(key => get(key, type)?.fact))
+      });
+      const total = pair();
+      const panel = document.createElement('details');
+      panel.open = direction === 'ДПРК';
+      const heading = document.createElement('summary');
+      const headline = document.createElement('strong');
+      headline.textContent = amount(total.fact) + ' / ' + amount(total.plan) + ' · ' + percent(ratio(total.fact, total.plan));
+      heading.append(direction, headline);
+      const scroll = document.createElement('div');
+      scroll.className = 'scroll';
+      const table = document.createElement('table');
+      table.innerHTML = '<thead><tr><th scope="col">Тип продажи</th><th scope="col">План</th><th scope="col">Факт</th><th scope="col">Выполнение</th></tr></thead><tbody></tbody>';
+      const row = (label, values) => appendRow(table.tBodies[0], label, [amount(values.plan), amount(values.fact), percent(ratio(values.fact, values.plan))]);
+      row('Подключение', pair('Подключение'));
+      if (direction === 'ДПРК') {
+        for (const channel of ['Онлайн', 'Офлайн']) {
+          const field = channel === 'Онлайн' ? 'onlineAmount' : 'offlineAmount';
+          const plan = sumKnown(planKeys.map(key => data.planning.detailPlans[key]?.[channel]));
+          const fact = data.sales[period]?.z08930?.['Подключение']?.[field];
+          row('↳ ' + channel, { plan, fact });
+        }
+      }
+      row('Продление', pair('Продление'));
+      scroll.append(table);
+      panel.append(heading, scroll);
+      container.append(panel);
+    }
+  }
+
+  const storageKey = 'factor-dashboard-verification';
+  let verification = {};
+  try { verification = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch {}
+
+  function showBilling(period) {
+    const keys = monthKeysFor(period);
+    const coverage = Boolean(keys.length && keys.every(key => {
+      const [, end] = bounds(key);
+      const through = new Date(Math.min(end - day, asOf)).toISOString().slice(0, 10);
+      const source = data.billingCoverage?.[key] || { start: data.paymentsStart, end: data.paymentsEnd };
+      return key + '-01' >= source.start && through <= source.end && data.billing[key];
+    }));
+    find('billing-note').classList.toggle('warning', !coverage);
+    find('billing-note').textContent = coverage
+      ? 'Факт по Payments за выбранный период. Эти разрезы могут пересекаться с ДПП, поэтому в итог сводки повторно не входят.'
+      : 'Выгрузка Payments не покрывает выбранный период целиком. Факт по статьям отобразится после загрузки выгрузки за этот период.';
+    const rows = find('billing-rows');
+    rows.replaceChildren();
+    for (const label of ['Дебиторы','Факторы','Поставщики проект','Финансирование','Дисконт','Агентские','Без категории','Верификация']) {
+      const plan = sumKnown(keys.map(key => data.planning.detailPlans[key]?.[label]), true);
+      const fact = label === 'Верификация'
+        ? sumKnown(keys.map(key => verification[key]), true)
+        : coverage ? sumKnown(keys.map(key => data.billing[key]?.[label]), true) : null;
+      if (label === 'Без категории' && fact === 0) continue;
+      appendRow(rows, label, [amount(plan), amount(fact), percent(ratio(fact, plan))]);
+    }
+    find('verification').hidden = period.includes('Q');
+    find('verification-amount').value = verification[period] ?? '';
+    find('verification-status').textContent = 'Сохраняется в этом браузере.';
+  }
+
+  function showWarning(id, messages) {
+    const warning = find(id);
+    warning.textContent = messages.join('\n');
+    warning.hidden = messages.length === 0;
+  }
+
+  function renderFinance() {
+    const key = financeSelect.value;
+    const year = key.slice(0, 4);
+    const q = quarter(key);
+    const record = data.finance[key] || {};
+    const hasRecord = Boolean(data.finance[key]);
+    const commodity = key.includes('Q') ? commodityFor(key, planning[2], planning[3]) : null;
+    showCards(key, data.initial && commodity ? planning[2] : { ...record, fact: key.includes('Q') || key <= selectedMonth ? record.fact : null });
+    find('finance-rows').replaceChildren();
+    appendScope(year, planning[0], planning[1], false);
+    appendScope(q, planning[2], planning[3], key === q);
+    if (key !== q) appendFinance(periodLabel(key), stats(key, record.plan, record.fact), true);
+    const warnings = [];
+    const missingMonths = yearMonths.filter(month => month <= selectedMonth && !data.finance[month]);
+    if (missingMonths.length) warnings.push('В сводной «Афины» отсутствуют месяцы: ' + missingMonths.map(periodLabel).join(', ') + '.');
+    if (!hasRecord && !missingMonths.includes(key)) warnings.push('В сводной «Афины» нет данных за период «' + periodLabel(key) + '».');
+    if (hasRecord) {
+      const missing = [];
+      if (!exists(record.plan)) missing.push('план');
+      if ((key.includes('Q') || key <= selectedMonth) && !exists(record.fact)) missing.push('факт');
+      if (missing.length) warnings.push('За период «' + periodLabel(key) + '» отсутствуют показатели: ' + missing.join(', ') + '.');
+    }
+    showWarning('finance-warning', warnings);
+    showDirections(key);
+    if (!hasRecord) find('directions-note').textContent = 'За этот период в сохранённой сводной «Афины» нет данных.';
+    showBilling(key);
+  }
+
+  const salesCodes = [...new Set(Object.values(data.sales).flatMap(period => Object.keys(period)))]
+    .filter(code => code !== 'all').sort();
+  if (salesCodes.length) {
+    find('sales-code').replaceChildren(new Option('Все СЦ', 'all'), ...salesCodes.map(code => new Option(code, code)));
+  }
+
+  function renderSales() {
+    const period = salesSelect.value;
+    const code = find('sales-code').value;
+    const metrics = data.sales[period]?.[code] || {};
+    const rows = find('sales-rows');
+    const format = value => exists(value) ? num.format(value) : '—';
+    rows.replaceChildren();
+    const hasMetrics = Object.values(metrics).some(group => Object.values(group).some(exists));
+    find('sales-note').textContent = hasMetrics
+      ? 'Источник — ' + (data.salesSource || 'сохранённые сводные «Афины»') + '.'
+      : 'В сохранённых данных для выбранного периода и кода СЦ нет этого разреза.' +
+        (data.initial ? ' Первый полный цикл обновления ещё не завершён.' : '');
+    const missing = [];
+    for (const [label, field] of [
+      ['Входящие обращения', 'incoming'], ['Онлайн-заявки', 'applications'],
+      ['Онлайн-оплаты', 'online'], ['Офлайн-оплаты', 'offline'],
+      ['Оплаты без разбивки по каналу', 'sourceTotal'],
+      ['Выручка', 'paid'], ['Средний чек на плательщика', 'average']
+    ]) {
+      const formatValue = ['average','paid'].includes(field) ? amount : format;
+      if (field === 'sourceTotal' && !['Подключение','Продление'].some(type => exists(metrics[type]?.sourceTotal))) continue;
+      const saleTypes = ['Подключение','Продление'];
+      const absent = saleTypes.filter(type => !exists(metrics[type]?.[field]));
+      if (absent.length && field !== 'sourceTotal') missing.push(label + ' (' + absent.join(', ') + ')');
+      appendRow(rows, label, saleTypes.map(type => formatValue(metrics[type]?.[field])), field === 'average' ? 'focus' : '');
+    }
+    showWarning('sales-warning', missing.length ? [
+      'Нет данных за период «' + periodLabel(period) + '», ' + (code === 'all' ? 'все СЦ' : 'СЦ ' + code) + '.',
+      missing.join('; ') + '.'
+    ] : []);
+  }
+
+  for (const [picker, periods] of [[financeSelect, financePeriods], [salesSelect, salesPeriods]]) {
+    picker.replaceChildren(...periods.map(key => new Option(periodLabel(key), key)));
+    picker.value = selectedMonth;
+  }
+  find('date-label').textContent = (data.initial ? 'Начальный срез на ' : 'Данные на ') + date(data.asOf);
+  const updatedAt = Date.parse(data.updatedAt);
+  find('refresh-label').textContent = Number.isFinite(updatedAt)
+    ? 'Последнее успешное обновление — ' + new Intl.DateTimeFormat('ru-RU', {
+      dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Yekaterinburg'
+    }).format(updatedAt) + ' (ЕКБ)'
+    : data.initial ? 'Первое успешное обновление ещё не выполнено.' : 'Время последнего успешного обновления неизвестно.';
+  find('notice').textContent = data.initial
+    ? 'Начальный срез собран из сохранённых файлов. Книги «Афины» пока не обновились. В Payments есть данные по ' + date(data.paymentsEnd) + '.'
+    : 'Выгрузка Payments по ' + date(data.paymentsEnd) + ' включительно.';
+  find('sources').textContent = 'Источники: «Афина», «маркетинг.афина» и ' + data.paymentsFile + ' из Google Drive. Файл планирования тоже берётся из Drive, когда он там есть. Для разреза с товарной и без товарной используется разница из файла планирования.';
+  document.querySelector('nav').addEventListener('click', event => {
+    const current = event.target.closest('button[data-panel]');
+    if (!current) return;
+    for (const button of document.querySelectorAll('button[data-panel]')) {
+      const selected = current === button;
+      button.setAttribute('aria-pressed', String(selected));
+      find(button.dataset.panel).hidden = !selected;
+    }
+  });
+  find('verification').addEventListener('submit', event => {
+    event.preventDefault();
+    const key = financeSelect.value;
+    const input = find('verification-amount');
+    if (input.value === '') delete verification[key];
+    else if (exists(input.valueAsNumber)) verification[key] = input.valueAsNumber;
+    showBilling(key);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(verification));
+      find('verification-status').textContent = 'Сохранено в этом браузере.';
+    } catch { find('verification-status').textContent = 'Хранилище браузера недоступно. Значение действует до закрытия страницы.'; }
+  });
+  financeSelect.addEventListener('change', renderFinance);
+  salesSelect.addEventListener('change', renderSales);
+  find('sales-code').addEventListener('change', renderSales);
+  renderFinance();
+  renderSales();
+})();
+
+</script>
+</body>
+</html>
